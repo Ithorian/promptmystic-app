@@ -1,55 +1,48 @@
 'use server';
 
 import { redirect } from 'next/navigation';
+import Stripe from 'stripe';
 
-import { getOrCreateCustomer } from '@/features/account/controllers/get-or-create-customer';
-import { getSession } from '@/features/account/controllers/get-session';
-import { Price } from '@/features/pricing/types';
 import { stripeAdmin } from '@/libs/stripe/stripe-admin';
-import { getURL } from '@/utils/get-url';
+import { getAuthUser } from '@/features/account/controllers/get-auth-user';
+import { getEnvVar } from '@/utils/get-env-var';
 
-export async function createCheckoutAction({ price }: { price: Price }) {
-  // 1. Get the user from session
-  const session = await getSession();
+export async function createCheckoutAction(priceId: string) {
+  console.log('=== CHECKOUT ACTION START ===');
+  console.log('Received priceId:', priceId);
 
-  if (!session?.user) {
-    return redirect(`${getURL()}/login`);
+  const user = await getAuthUser();
+
+  if (!user) {
+    console.error('No authenticated user found');
+    redirect('/login');
   }
 
-  if (!session.user.email) {
-    throw Error('Could not get email');
-  }
+  console.log('User ID:', user.id);
 
-  // 2. Retrieve or create the customer in Stripe
-  const customer = await getOrCreateCustomer({
-    userId: session.user.id,
-    email: session.user.email,
-  });
+  const successUrl = getEnvVar(process.env.NEXT_PUBLIC_SITE_URL, 'NEXT_PUBLIC_SITE_URL') + '/pricing?success=true';
+  const cancelUrl = getEnvVar(process.env.NEXT_PUBLIC_SITE_URL, 'NEXT_PUBLIC_SITE_URL') + '/pricing?canceled=true';
 
-  // 3. Create a checkout session in Stripe
   const checkoutSession = await stripeAdmin.checkout.sessions.create({
-    payment_method_types: ['card'],
-    billing_address_collection: 'required',
-    customer,
-    customer_update: {
-      address: 'auto',
-    },
+    mode: 'subscription',
+    customer_email: user.email,
     line_items: [
       {
-        price: price.id,
+        price: priceId,
         quantity: 1,
       },
     ],
-    mode: price.type === 'recurring' ? 'subscription' : 'payment',
-    allow_promotion_codes: true,
-    success_url: `${getURL()}/tool`,
-    cancel_url: `${getURL()}/pricing`,
+    success_url: successUrl,
+    cancel_url: cancelUrl,
+    client_reference_id: user.id,           // ← Important for customer mapping
+    metadata: {
+      userId: user.id,
+    },
   });
 
-  if (!checkoutSession || !checkoutSession.url) {
-    throw Error('checkoutSession is not defined');
-  }
+  console.log('✅ Checkout session created:', checkoutSession.id);
 
-  // 4. Redirect to checkout url
-  redirect(checkoutSession.url);
+  if (checkoutSession.url) {
+    redirect(checkoutSession.url);
+  }
 }

@@ -83,7 +83,7 @@ export function PricingCard({ product, billingInterval }: PricingCardProps) {
         )}
       </div>
 
-      {/* Features + Button */}
+      {/* Features */}
       <div className="flex flex-1 flex-col">
         <ul className="mb-8 flex-1 space-y-3 text-sm text-neutral-700">
           {features.map((feature, index) => (
@@ -107,12 +107,13 @@ export function PricingCard({ product, billingInterval }: PricingCardProps) {
             }`}
             onClick={() => {
               if (isContactPlan) {
-                window.location.href = "mailto:hello@promptmystic.com?subject=Premium%20plan%20enquiry";
+                window.location.href = "mailto:patcfitzgerald@gmail.com?subject=Premium%20plan%20enquiry";
                 return;
               }
-              if (!price) return;
+              if (!price?.id) return;
+            
               startTransition(() => {
-                createCheckoutAction({ price });
+                createCheckoutAction(price.id);   // ← Fixed: pass only the ID string
               });
             }}
           >
